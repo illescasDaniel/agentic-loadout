@@ -1,15 +1,25 @@
 import json
+import os
 import shutil
 import subprocess
 
 import pytest
 
 from agentic_loadout.install import run_install
+from agentic_loadout.runners import default_executor as real_npx_and_entire
 from agentic_loadout.options import Options
 from agentic_loadout import entire
 from agentic_loadout.files import Ctx
 from agentic_loadout.ui import Prompter
 from tests.conftest import make_system
+
+REAL_HOME = os.environ["HOME"]  # read before the suite isolates $HOME
+
+
+@pytest.fixture(autouse=True)
+def real_home_for_entire(monkeypatch):
+    """These tests drive the real Entire CLI, which reads the user's git identity and login from the real home."""
+    monkeypatch.setenv("HOME", REAL_HOME)
 
 
 pytestmark = pytest.mark.skipif(shutil.which("entire") is None, reason="Entire CLI is not installed")
@@ -19,7 +29,7 @@ def install_entire(repo, **kwargs):
     opts = Options(project=repo, tools=["codex", "cursor"], no_input=True, yes=True, entire=True,
                    without=frozenset({"memory", "docs", "agents", "coders", "sdd", "worktree"}), **kwargs)
     output = []
-    result = run_install(opts, Prompter(yes=True, no_input=True), make_system(binaries=("entire",))[0], out=output.append)
+    result = run_install(opts, Prompter(yes=True, no_input=True), make_system(binaries=("entire",))[0], executor=real_npx_and_entire, out=output.append)
     return result, "\n".join(output)
 
 

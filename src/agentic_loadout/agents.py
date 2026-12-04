@@ -38,18 +38,21 @@ def without_memory(source: str) -> str:
     return re.sub(r"If the project has `memory/notes/`.*?before editing\. ", "", source, flags=re.DOTALL)
 
 
-def installed_grader_body(project: Path) -> str | None:
-    """Body of the code-grader that ships inside the installed sdd skill, so the two can't drift."""
-    for folder in SKILL_DIRS:
-        path = project / folder / pins.SDD_SKILL_NAME / "agents" / "code-grader.md"
-        if path.is_file():
-            text = path.read_text(encoding="utf-8")
-            return _split(text)[1] if text.startswith("---\n") else text
+def installed_grader_body(project: Path, global_scope: bool = False) -> str | None:
+    """Body of the code-grader that ships inside the installed sdd skill, so the two can't drift. With --global the skill
+    lives in the user's skill folders, so those are searched too (after the project's)."""
+    roots = [project] + ([Path.home()] if global_scope else [])
+    for root in roots:
+        for folder in SKILL_DIRS:
+            path = root / folder / pins.SDD_SKILL_NAME / "agents" / "code-grader.md"
+            if path.is_file():
+                text = path.read_text(encoding="utf-8")
+                return _split(text)[1] if text.startswith("---\n") else text
     return None
 
 
-def grader_bytes(ctx: Ctx, memory: bool) -> bytes | None:
-    body = installed_grader_body(ctx.project)
+def grader_bytes(ctx: Ctx, memory: bool, global_scope: bool = False) -> bytes | None:
+    body = installed_grader_body(ctx.project, global_scope)
     if body is None:
         if ctx.dry_run:
             ctx.log("would use", "code-grader", f"body from the installed {pins.SDD_SKILL_NAME} skill")
@@ -63,14 +66,14 @@ def grader_bytes(ctx: Ctx, memory: bool) -> bytes | None:
     return (head + body).encode("utf-8")
 
 
-def install_agents(ctx: Ctx, tools: list[str], sdd: bool, memory: bool) -> None:
+def install_agents(ctx: Ctx, tools: list[str], sdd: bool, memory: bool, global_scope: bool = False) -> None:
     for agent in sorted((ASSETS / "agents").glob("*.md")):
         if agent.name.endswith(".head.md"):
             continue
         text = agent.read_text(encoding="utf-8")
         write_agent(ctx, tools, agent.stem, (text if memory else without_memory(text)).encode("utf-8"))
     if sdd:
-        grader = grader_bytes(ctx, memory)
+        grader = grader_bytes(ctx, memory, global_scope)
         if grader is not None:
             write_agent(ctx, tools, "code-grader", grader)
     workflow = (ASSETS / "development-workflow.md").read_text(encoding="utf-8")

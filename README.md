@@ -22,14 +22,15 @@ One command that gives a project a coding-agent setup, for Claude Code, Cursor a
 - **Language coders:** `coder-go`, `coder-python`, `coder-typescript` and `coder-swift` come with code-navigation MCPs, so they
   rename and refactor through the compiler or type checker instead of `grep` and `sed`.
 
-memory-1 and docs-1 ship inside agentic-loadout; every other piece is handed to the tool that already installs it, and
-agentic-loadout only writes what no tool covers.
+memory-1 and docs-1 ship inside agentic-loadout; the other skills are installed by `npx skills`, and the coders' MCP servers by
+[mcps](https://github.com/illescasDaniel/mcps). agentic-loadout writes the subagents and instruction files itself.
 
-Needs Node.js 20+ for the `sdd-html-feature` and `worktree` skills and the TypeScript coder, `uv` for the Python coder, and Go
-with gopls for the Go coder. memory-1 and docs-1 need nothing but Python 3 (their scripts use the standard library).
+Needs Node.js 22+ (`npx` runs the `skills` and `mcps` installers for the `sdd-html-feature` and `worktree` skills and the language
+coders' MCP servers), `uv` for the Python coder, and Go with gopls for the Go coder. memory-1 and docs-1 need nothing but Python 3
+(their scripts use the standard library).
 
 `--python 3.12` makes `uvx` use a tested Python instead of whichever is newest on your machine. To pin the loadout
-version, run `uvx --python 3.12 agentic-loadout@0.9.0 .`; individual dependencies may have their own version policy.
+version, run `uvx --python 3.12 agentic-loadout@0.9.1 .`; individual dependencies may have their own version policy.
 
 > [!NOTE]
 > Claude Code has its own built-in auto memory. To keep one shared memory in the repository (memory-1's `memory/`), turn
@@ -42,19 +43,22 @@ version, run `uvx --python 3.12 agentic-loadout@0.9.0 .`; individual dependencie
 uvx --python 3.12 agentic-loadout .                  # detects your clients and languages, asks before installing
 uvx --python 3.12 agentic-loadout . --dry-run        # prints the commands and the files they write; changes nothing
 uvx --python 3.12 agentic-loadout . --personal-settings --yes
+uvx --python 3.12 agentic-loadout . --global         # also the npx skills and MCP servers user-wide (-g); off by default
 ```
 
 <details>
 <summary>Or let your coding agent do it: a prompt to paste into Claude Code, Cursor or Codex, opened in the project</summary>
 
 > Install agentic-loadout in this project. It is a PyPI package (`agentic-loadout`), run with
-> `uvx --python 3.12 agentic-loadout` (it needs `uv`; Node.js 20+ is needed only for the sdd, worktree and TypeScript
+> `uvx --python 3.12 agentic-loadout` (it needs `uv`; Node.js 22+ is needed for the sdd, worktree and MCP
 > parts; tell me if something is missing). First read the
 > project's existing instructions, agents, skills, MCP config and settings (`AGENTS.md`, `CLAUDE.md`, `.claude/`,
 > `.cursor/`, `.codex/`, `.agents/`, `.mcp.json`). Run `uvx --python 3.12 agentic-loadout . --dry-run` and review the
 > plan with me: which clients to target (`--tools claude,cursor,codex`), which parts to leave out (`--without
 > sdd|memory|docs|agents|coders|worktree|entire`), which language coders it detected (`--with go,python,swift,typescript`),
-> and anything that contradicts the project's current rules or setup. Never
+> whether the `npx skills` skills and the MCP servers should also go user-wide (`--global`; off by default, and memory-1,
+> docs-1, the subagents and the instruction files always stay in this project), and anything that contradicts the project's
+> current rules or setup. Never
 > overwrite or move my existing rules; resolve conflicts with me, and ask before using `--force`. Ask me before it runs
 > Homebrew for the Swift coder. Entire session history is opt-in (`--with entire`, or `--entire`): ask me whether I want
 > it. It links agent session history to Git commits as checkpoints and lets memory-1's `export_sessions.py --entire`
@@ -78,7 +82,11 @@ uvx --python 3.12 agentic-loadout . --personal-settings --yes
 
 </details>
 
-Project configuration stays inside the project. Nothing is written to `~/.claude`, `~/.codex` or `~/.cursor`.
+By default everything stays inside the project. `--global` is the one exception: it adds `-g` to the `npx skills` installs (the
+sdd and worktree skills) and to the `mcps` installs (the coders' MCP servers), which then write to your user-wide files
+(`~/.claude/skills`, `~/.agents/skills`, `~/.claude.json`, `~/.cursor/mcp.json`, `~/.codex/config.toml`). memory-1, docs-1,
+the subagents and the instruction files stay in the project even with `--global`. Nothing is written to `~/.claude`,
+`~/.codex` or `~/.cursor` without it.
 The Swift coder's binary is
 installed with Homebrew only after you say yes (even with `--yes`; `--allow-brew` skips the question).
 
@@ -91,11 +99,11 @@ section sits between `<!-- agentic-loadout:begin NAME -->` markers, so re-runnin
 |---|---|
 | Project memory skill `memory-1` (`memory/`, notes, session archive) | agentic-loadout copies its adapted copy into the skills folder of each client: `.claude/skills/` for Claude Code, `.agents/skills/` for Cursor and Codex |
 | Project docs skill `docs-1` (`docs/`, generated index) | the same |
-| Spec-driven development skill | `npx skills add illescasDaniel/sdd-html-feature-skill` |
-| Worktree skill (`/worktree create\|save\|apply\|delete`) | `npx skills add illescasDaniel/worktree-skill` |
+| Spec-driven development skill | `npx skills add illescasDaniel/sdd-html-feature-skill` (user-wide with `--global`) |
+| Worktree skill (`/worktree create\|save\|apply\|delete`) | `npx skills add illescasDaniel/worktree-skill` (user-wide with `--global`) |
 | Entire checkpoint capture, only with `--with entire` | `entire enable` and `entire agent add` |
 | Subagents (`architect`, `coder`, `code-grader`, `utility`) and the workflow rules | agentic-loadout |
-| Language coders (`coder-go`, `coder-python`, `coder-typescript`, `coder-swift`) with their navigation MCPs | agentic-loadout |
+| Language coders (`coder-go`, `coder-python`, `coder-typescript`, `coder-swift`) | agentic-loadout (subagents and rules); their navigation MCPs with [mcps](https://github.com/illescasDaniel/mcps) |
 
 ### The memory-1 and docs-1 skills
 
@@ -196,6 +204,13 @@ uvx --python 3.12 agentic-loadout coders --list             # catalogue, what is
 | typescript | webnav | `package.json`, `tsconfig.json`, `jsconfig.json`, `deno.json` |
 | swift | codenav-swift (needs the Homebrew binary, macOS) | `Package.swift`, `*.xcodeproj`, `*.xcworkspace`, `Podfile` |
 
+Each navigation MCP is registered with [mcps](https://github.com/illescasDaniel/mcps), pinned in `pins.py`. It writes the
+server for each selected client: `.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` in the project, or your user-wide
+files with `--global`. A server is never registered both in the project and user-wide: if the other scope already has it, the install skips that
+client and says so. A server that already exists with different settings is kept and reported; to replace it, re-run the
+`npx @danielxir96/mcps@0.1.2 add …` command from the log with `--overwrite`. The Go server's Codex entry gets
+`startup_timeout_sec = 60`, so the first `go run` can finish compiling; an entry you changed is left alone.
+
 The Go MCP runs via `go run github.com/illescasDaniel/codenav-go-mcp/cmd/codenav-go-mcp@latest`. Go fetches the public
 module when needed; `@latest` can select a newer release over time. Re-running the installer migrates the exact old WIP
 binary path to this launcher while retaining its environment settings; custom MCP launchers are left alone.
@@ -220,7 +235,7 @@ lists it with your options. With Cursor or Codex selected the rules go to `AGENT
 
 `--tools claude,cursor,codex` · `--with go,python,swift,typescript|all` (add `entire` to turn on Entire, same as
 `--entire`) · `--without sdd|memory|docs|agents|coders|worktree|entire` · `--no-hooks` · `--model ALIAS` ·
-`--claude-compat` · `--personal-settings` · `--git-exclude` · `--dry-run` · `--no-input` · `--yes` · `--allow-brew` ·
+`--claude-compat` · `--global` · `--personal-settings` · `--git-exclude` · `--dry-run` · `--no-input` · `--yes` · `--allow-brew` ·
 `--entire-upload-sessions` · `--force`. With `--no-input` and no `--yes`/`--with`, no language coder is installed and
 the command to run is printed.
 

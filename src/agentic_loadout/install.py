@@ -7,14 +7,14 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from . import coders, entire, git_state, legacy, pins, skills
+from . import coders, entire, git_state, legacy, pins, runners, skills
 from .agents import ASSETS, SKILL_DIRS as AGENT_SKILL_DIRS, install_agents, install_tier_agents
 from .brew import System
 from .files import Ctx, read_json, write_json
 from .instructions import Section, apply_sections, has_section, remove_section
 from .options import Options
 from .preflight import check
-from .runners import Executor, default_executor, run, skills_command, skills_env
+from .runners import Executor, run, skills_command, skills_env
 from .ui import Prompter
 from .vendors import VENDORS, workflow_path
 
@@ -134,9 +134,10 @@ def summary(ctx: Ctx, opts: Options, report: git_state.Report | None, out: Calla
         out("\nNext:\n" + "\n".join(f"  - {n}" for n in ctx.notes))
 
 
-def _run_install(opts: Options, prompter: Prompter, system: System | None = None, executor: Executor = default_executor,
+def _run_install(opts: Options, prompter: Prompter, system: System | None = None, executor: Executor | None = None,
                 out: Callable[[str], None] = print) -> int:
     system = system or System()
+    executor = executor or runners.default_executor
     ctx = Ctx(opts.project, dry_run=opts.dry_run, force=opts.force)
     entire_asked = opts.entire
     entire_marker = resolve_entire(ctx, opts)
@@ -149,7 +150,7 @@ def _run_install(opts: Options, prompter: Prompter, system: System | None = None
     entire_problem = entire.cli_problem(system, requested=entire_asked, rules_kept=entire_marker) if opts.wants("entire") else None
     before = git_state.snapshot(opts.project)
     if opts.dry_run:
-        out("Dry run. Project scope only; these are the commands and the files they write:")
+        out("Dry run. These are the commands and the files they write:")
     try:
         if opts.wants("memory"):
             legacy.migrate(ctx, opts, executor)
@@ -174,10 +175,10 @@ def _run_install(opts: Options, prompter: Prompter, system: System | None = None
         if entire_rules:
             sections.append(_entire_rules(opts))
         if opts.wants("agents"):
-            install_agents(ctx, opts.selected(), opts.wants("sdd"), opts.wants("memory"))
+            install_agents(ctx, opts.selected(), opts.wants("sdd"), opts.wants("memory"), opts.global_scope)
         if opts.wants("agents") or plan.keys:
             install_tier_agents(ctx, opts.selected(), opts.wants("memory"), opts.wants("agents"), True)
-        sections += coders.install(ctx, opts, plan, system, opts.wants("memory"))
+        sections += coders.install(ctx, opts, plan, system, opts.wants("memory"), executor)
         sections += _tail_rules(opts, entire_rules)
         apply_sections(ctx, opts.selected(), opts.personal_settings, sections, opts.claude_compat)
         install_settings(ctx, opts)
@@ -189,6 +190,9 @@ def _run_install(opts: Options, prompter: Prompter, system: System | None = None
         out(str(exc))
         out("Nothing is rolled back; fix the problem and re-run (every step is idempotent).")
         return 1
+    if opts.global_scope:
+        ctx.note("--global: the `npx skills` skills and the MCP servers were written to your user-wide config (~/.claude, ~/.cursor, "
+                 "~/.codex, ~/.agents, ~/.claude.json). memory-1, docs-1, the subagents and the instruction files stay in this project.")
     ctx.note("Restart or reload your client(s) so they pick up the new skills, subagents and rules; approve any new MCP servers or hooks when asked.")
     report = git_state.finish(opts.project, before, opts.hide, opts.dry_run)
     summary(ctx, opts, report, out)
@@ -196,8 +200,9 @@ def _run_install(opts: Options, prompter: Prompter, system: System | None = None
 
 
 def _run_coders(opts: Options, requested: list[str] | None, list_only: bool, prompter: Prompter, system: System | None = None,
-               out: Callable[[str], None] = print) -> int:
+               out: Callable[[str], None] = print, executor: Executor | None = None) -> int:
     system = system or System()
+    executor = executor or runners.default_executor
     ctx = Ctx(opts.project, dry_run=opts.dry_run, force=opts.force)
     if list_only:
         out(coders.list_coders(ctx, opts))
@@ -214,7 +219,7 @@ def _run_coders(opts: Options, requested: list[str] | None, list_only: bool, pro
     before = git_state.snapshot(opts.project)
     try:
         install_tier_agents(ctx, opts.selected(), memory, False, True)
-        sections = coders.install(ctx, opts, plan, system, memory)
+        sections = coders.install(ctx, opts, plan, system, memory, executor)
         apply_sections(ctx, opts.selected(), opts.personal_settings, sections, opts.claude_compat)
         ctx.apply()
     except SystemExit as exc:
@@ -226,7 +231,7 @@ def _run_coders(opts: Options, requested: list[str] | None, list_only: bool, pro
     return 0
 
 
-def run_install(opts: Options, prompter: Prompter, system: System | None = None, executor: Executor = default_executor,
+def run_install(opts: Options, prompter: Prompter, system: System | None = None, executor: Executor | None = None,
                 out: Callable[[str], None] = print) -> int:
     try:
         return _run_install(opts, prompter, system, executor, out)
@@ -236,9 +241,9 @@ def run_install(opts: Options, prompter: Prompter, system: System | None = None,
 
 
 def run_coders(opts: Options, requested: list[str] | None, list_only: bool, prompter: Prompter, system: System | None = None,
-               out: Callable[[str], None] = print) -> int:
+               out: Callable[[str], None] = print, executor: Executor | None = None) -> int:
     try:
-        return _run_coders(opts, requested, list_only, prompter, system, out)
+        return _run_coders(opts, requested, list_only, prompter, system, out, executor)
     except SystemExit as exc:
         out(str(exc))
         return 1

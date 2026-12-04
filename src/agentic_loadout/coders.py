@@ -15,14 +15,17 @@ from pathlib import Path
 
 import yaml
 
-from . import pins
+from . import pins, runners
 from .agents import ASSETS, without_memory, write_agent
-from .brew import BrewPlan, System, plan_swift, run_plan, swift_binary_path
+from .brew import SWIFT_BINARY, BrewPlan, System, plan_swift, run_plan, swift_binary_path
 from .detect import detect_languages
 from .files import Ctx
 from .instructions import Section
-from .mcp_config import add_servers, migrate_legacy_go_server, servers_in
+from .mcp_config import ensure_codex_startup_timeout, mcp_file, migrate_legacy_go_server, servers_at, servers_in
 from .options import Options
+from .runners import AGENT_NAMES, Executor, mcps_command, run_mcps
+
+CODEX_STARTUP_TIMEOUT_SEC = 60  # the first `go run` may download and compile the module
 from .ui import Prompter
 from .vendors import VENDORS, _split, agent_filename
 
@@ -32,6 +35,7 @@ class Coder:
     key: str  # language: what the user types and detection returns
     agent: str  # file name under .claude/agents/
     label: str
+    repo: str  # owner/repo the server comes from (for `mcps add`)
     extensions: str
     description: str
     server_key: str  # key in the MCP config; tool names are mcp__<server_key>__<tool>
@@ -82,6 +86,7 @@ CODERS = {
             key="python",
             agent="coder-python",
             label="Python",
+            repo="illescasDaniel/codenav-mcp",
             extensions="`.py`/`.pyi`",
             description=(
                 "Implementation engineer for Python code, backed by the codenav MCP (type-checked navigation and "
@@ -99,6 +104,7 @@ CODERS = {
             key="go",
             agent="coder-go",
             label="Go",
+            repo="illescasDaniel/codenav-go-mcp",
             extensions="Go (`.go`)",
             description=(
                 "Implementation engineer for Go code, backed by the codenav-go MCP (gopls navigation and "
@@ -116,6 +122,7 @@ CODERS = {
             key="swift",
             agent="coder-swift",
             label="Swift",
+            repo="illescasDaniel/codenav-swift-mcp",
             extensions="Swift/Objective-C/C/C++ (`.swift`, `.m`, `.mm`, `.h`, `.c`, `.cpp`)",
             description=(
                 "Implementation engineer for Swift code (also Objective-C, C and C++), backed by the codenav-swift MCP "
@@ -133,6 +140,7 @@ CODERS = {
             key="typescript",
             agent="coder-typescript",
             label="TypeScript",
+            repo="illescasDaniel/webnav-ts-mcp",
             extensions="JavaScript/TypeScript/HTML/CSS (`.ts`, `.tsx`, `.js`, `.jsx`, `.html`, `.css`)",
             description=(
                 "Implementation engineer for JavaScript, TypeScript, HTML and CSS code, backed by the webnav MCP "
@@ -190,15 +198,15 @@ def server_for(coder: Coder, tool: str, project: Path, system: System) -> dict:
         server["command"] = swift_binary_path(system)
     if coder.key == "go" and tool == "cursor":
         server["env"] = {"CODENAV_GO_MCP_WORKSPACE": "${workspaceFolder}"}
-    if coder.key == "go" and tool == "codex":
-        server["startup_timeout_sec"] = 60  # First `go run` may download and compile the module.
     return server
 
 
 def status(ctx: Ctx, coder: Coder, tools: list[str]) -> str:
-    """installed (agent + server for every selected tool), partial, or absent."""
+    """installed (agent + server for every selected tool), partial, or absent. The server counts when it is registered
+    in the project or user-wide, so a later run never adds a second copy."""
     agents = [ctx.exists(ctx.project / VENDORS[t].agents_dir / agent_filename(t, coder.agent)) for t in tools]
-    servers = [coder.server_key in servers_in(ctx, t) for t in tools]
+    servers = [coder.server_key in servers_in(ctx, t) or coder.server_key in servers_at(ctx, mcp_file(ctx.project, t, True), t)
+               for t in tools]
     found = agents + servers
     return "installed" if all(found) else "partial" if any(found) else "absent"
 
@@ -244,27 +252,57 @@ def prepare(ctx: Ctx, opts: Options, prompter: Prompter, system: System, request
     return plan
 
 
-def install(ctx: Ctx, opts: Options, plan: CoderPlan, system: System, memory: bool) -> list[Section]:
+def install_server(ctx: Ctx, opts: Options, coder: Coder, system: System, executor: Executor) -> None:
+    """Register the coder's MCP server with `mcps`, in the project or user-wide (--global). The server is never registered
+    in both places: when the other scope already has it, that tool is skipped with a warning. Tools whose config is
+    identical share one call (Cursor's Go workspace variable and Swift binary path differ per client)."""
+    groups: dict[str, tuple[dict, list[str]]] = {}
+    for tool in opts.selected():
+        server = server_for(coder, tool, opts.project, system)
+        if coder.key == "go":
+            migrate_legacy_go_server(ctx, tool, server)  # the WIP launcher of earlier loadout versions
+        other = mcp_file(opts.project, tool, not opts.global_scope)
+        if coder.server_key in servers_at(ctx, other, tool):
+            ctx.warn(f"{coder.server_key} is already registered for {tool} in {other}; it was not added again in the "
+                     f"{'user-wide' if opts.global_scope else 'project'} scope so it is not registered twice. Remove one copy with "
+                     f"`npx @danielxir96/mcps remove {coder.server_key} -a {AGENT_NAMES[tool]}`"
+                     f"{' -g' if not opts.global_scope else ''}, then re-run.")
+            continue
+        groups.setdefault(json.dumps(server, sort_keys=True), (server, []))[1].append(tool)
+    for server, tools in groups.values():
+        for tool in tools:  # earlier writes to these files must reach disk before mcps edits them
+            ctx.flush(mcp_file(opts.project, tool, opts.global_scope))
+        cmd = mcps_command(opts, coder.repo, coder.server_key, server, tools)
+        for line in run_mcps(cmd, opts, executor, ctx.lines.append):
+            ctx.warn(f"{coder.server_key}: kept the existing entry, which differs from the shipped one ({line}). "
+                     "Replace it by re-running `mcps add` with `--overwrite`, or edit it yourself.")
+        if coder.key == "go" and "codex" in tools:
+            ensure_codex_startup_timeout(ctx, mcp_file(opts.project, "codex", opts.global_scope), coder.server_key,
+                                         server["command"], server["args"], CODEX_STARTUP_TIMEOUT_SEC)
+
+
+def install(ctx: Ctx, opts: Options, plan: CoderPlan, system: System, memory: bool, executor: Executor | None = None) -> list[Section]:
     """Write the agents and MCP servers; returns the routing-rule sections for the instruction file."""
     sections = []
-    tools = opts.selected()
-    for key in plan.keys:
-        coder = CODERS[key]
-        write_agent(ctx, tools, coder.agent, agent_bytes(coder, memory))
-        write_agent(ctx, tools, coder.agent + "-small", agent_bytes(coder, memory, small=True))
-        for tool in tools:
-            if key == "go":
-                migrate_legacy_go_server(ctx, tool, server_for(coder, tool, opts.project, system))
-            add_servers(ctx, tool, {coder.server_key: server_for(coder, tool, opts.project, system)})
-        sections.append(coder.section)
-        ctx.note(f"{coder.agent}: {coder.prerequisite}")
+    executor = executor or runners.default_executor
     if plan.brew is not None and (plan.brew.install_binary or plan.brew.install_xcode_build_server):
         if ctx.dry_run:
             ctx.log("would run", "brew install", " ".join(f for f, on in ((pins.SWIFT_BREW_FORMULA, plan.brew.install_binary),
                     (pins.XCODE_BUILD_SERVER_FORMULA, plan.brew.install_xcode_build_server)) if on))
         else:
-            for error in run_plan(plan.brew, system, ctx.lines.append):
+            for error in run_plan(plan.brew, system, ctx.lines.append):  # first: mcps needs the Swift binary to exist
                 ctx.warn(error)
+    for key in plan.keys:
+        coder = CODERS[key]
+        write_agent(ctx, opts.selected(), coder.agent, agent_bytes(coder, memory))
+        write_agent(ctx, opts.selected(), coder.agent + "-small", agent_bytes(coder, memory, small=True))
+        if key == "swift" and not ctx.dry_run and system.which(SWIFT_BINARY) is None:
+            ctx.warn(f"{SWIFT_BINARY} is not installed, so the {coder.server_key} MCP was not registered. Install it (macOS, "
+                     "Homebrew) and run `agentic-loadout coders swift` again.")
+        else:
+            install_server(ctx, opts, coder, system, executor)
+        sections.append(coder.section)
+        ctx.note(f"{coder.agent}: {coder.prerequisite}")
     return sections
 
 

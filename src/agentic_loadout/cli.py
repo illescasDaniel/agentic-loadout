@@ -20,6 +20,7 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--personal-settings", action="store_true", help="keep every change out of git (project-local files only)")
     p.add_argument("--git-exclude", action="store_true", help="list the files this run created in .git/info/exclude")
     p.add_argument("--claude-compat", action="store_true", help="write `@AGENTS.md` into CLAUDE.md so Claude Code reads AGENTS.md")
+    p.add_argument("--global", dest="global_scope", action="store_true", help="also install the `npx skills` skills (SDD, worktree) and the MCP servers user-wide (-g) instead of only in this project")
     p.add_argument("--dry-run", action="store_true", help="print what would run and change; write nothing")
     p.add_argument("--no-input", action="store_true", help="never ask; install nothing that needs a confirmation")
     p.add_argument("--yes", "-y", action="store_true", help="accept the detected suggestions (Homebrew is still asked)")
@@ -61,7 +62,7 @@ def _options(args: argparse.Namespace, path: str) -> Options:
     tools = parse_tools(args.tools) if args.tools else (detect_tools(project) if project.is_dir() else ["claude"])
     return Options(project=project, tools=tools, personal_settings=args.personal_settings, git_exclude=args.git_exclude,
                    claude_compat=args.claude_compat, dry_run=args.dry_run, no_input=args.no_input, yes=args.yes,
-                   allow_brew=args.allow_brew, force=args.force)
+                   allow_brew=args.allow_brew, force=args.force, global_scope=args.global_scope)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.9.1] - 2026-12-04
+
+### Added
+- `--global` (also for `coders`): installs the `npx skills` skills (sdd-html-feature, worktree) and the MCP servers
+  user-wide (`-g`). Off by default. memory-1, docs-1, the subagents and the instruction files always stay in the project.
+- Language coders' MCP servers are registered with [mcps](https://github.com/illescasDaniel/mcps) (`@danielxir96/mcps`,
+  pinned in `pins.py`), which writes them for each selected client.
+
+### Changed
+- Node.js 22+ is needed for the MCP installer, so `npx` is checked for every language coder, not only TypeScript.
+- The Swift coder is only registered when `codenav-swift-mcp` is on the PATH; Homebrew now runs before registration.
+  Without the binary the agents are still written and a warning says how to finish.
+- An existing MCP entry that differs from the shipped one is kept and reported as a warning.
+
+- The Go coder's Codex entry gets `startup_timeout_sec = 60` after `mcps` writes it, as before, unless it was changed.
+- The MCP server is never registered both in the project and user-wide. `--global` (and the project install) skip a client
+  whose other scope already has it, with a warning. The "already installed" check counts either scope.
+
 ## [0.9.0] - 2026-12-04
 
 ### Changed

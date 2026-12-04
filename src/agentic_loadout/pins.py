@@ -1,6 +1,7 @@
 """Every external version in one place, so a release updates one file."""
 
 SKILLS = "skills@1.7.4"
+MCPS = "@danielxir96/mcps@0.1.2"  # https://github.com/illescasDaniel/mcps: writes the MCP servers for each agent
 SDD_SKILL = "illescasDaniel/sdd-html-feature-skill"
 SDD_SKILL_REF = "c33218c8082cc7b95d7e58eb2624e0e1f41e950e"
 SDD_SKILL_NAME = "sdd-html-feature"

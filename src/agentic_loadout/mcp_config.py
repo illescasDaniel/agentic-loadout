@@ -1,5 +1,5 @@
-"""Add MCP servers to a project's config files: `.mcp.json` (Claude), `.cursor/mcp.json` (Cursor) and
-`.codex/config.toml` (Codex). Existing entries win and the rest of each file is kept."""
+"""Read the MCP config files of a project (`.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`). Servers are written by
+`mcps` (see runners.py); this module only reads them and migrates the old Go launcher."""
 
 from __future__ import annotations
 
@@ -9,9 +9,15 @@ import tomllib
 from pathlib import Path
 
 from .files import Ctx, read_json, write_json
-from .vendors import VENDORS, codex_server_block, cursor_server
+from .vendors import VENDORS
 
 LEGACY_GO_BINARY = "/home/daniel/Projects/Code/MCPs/codenav-go-mcp/codenav-go-mcp"
+USER_MCP_FILES = {"claude": ".claude.json", "cursor": ".cursor/mcp.json", "codex": ".codex/config.toml"}  # relative to $HOME
+
+
+def mcp_file(project: Path, tool: str, user_wide: bool) -> Path:
+    """The MCP config file `mcps` writes for `tool`: the project's, or the user-wide one with --global."""
+    return Path.home() / USER_MCP_FILES[tool] if user_wide else project / VENDORS[tool].mcp_file
 
 
 def migrate_legacy_go_server(ctx: Ctx, tool: str, server: dict) -> None:
@@ -33,7 +39,7 @@ def migrate_legacy_go_server(ctx: Ctx, tool: str, server: dict) -> None:
         newline = "\r\n" if "\r\n" in block else "\n"
         old_line = r'(?m)^command[ \t]*=[ \t]*' + re.escape(json.dumps(LEGACY_GO_BINARY)) + r'[ \t]*(?=\r?$)'
         replacement = 'command = "go"' + newline + 'args = ' + json.dumps(server["args"])
-        if "startup_timeout_sec" not in existing and "startup_timeout_ms" not in existing:
+        if "startup_timeout_sec" in server and "startup_timeout_sec" not in existing and "startup_timeout_ms" not in existing:
             replacement += newline + f'startup_timeout_sec = {server["startup_timeout_sec"]}'
         updated, count = re.subn(old_line, lambda _: replacement, block, count=1)
         if count != 1:
@@ -56,30 +62,38 @@ def migrate_legacy_go_server(ctx: Ctx, tool: str, server: dict) -> None:
 
 def servers_in(ctx: Ctx, tool: str) -> dict:
     """Servers already registered for `tool` in the project (empty when the file doesn't exist)."""
-    path = ctx.project / VENDORS[tool].mcp_file
+    return servers_at(ctx, ctx.project / VENDORS[tool].mcp_file, tool)
+
+
+def servers_at(ctx: Ctx, path: Path, tool: str) -> dict:
+    """Servers registered for `tool` in the config file at `path` (empty when the file doesn't exist)."""
+    if not ctx.exists(path):
+        return {}
     if tool == "codex":
-        if not ctx.exists(path):
-            return {}
         return _parse_toml(path, ctx.read(path).decode("utf-8")).get("mcp_servers", {})
-    return read_json(path, ctx)[0].get("mcpServers", {})
+    servers = read_json(path, ctx)[0].get("mcpServers", {})
+    return servers if isinstance(servers, dict) else {}
 
 
-def add_servers(ctx: Ctx, tool: str, servers: dict[str, dict]) -> list[str]:
-    """Register `servers` ({key: Claude-format server}) for `tool`. Returns the keys that were added."""
-    path = ctx.project / VENDORS[tool].mcp_file
-    if tool == "codex":
-        return _add_codex(ctx, path, servers)
-    data, indent = read_json(path, ctx)
-    registered = data.setdefault("mcpServers", {})
-    if not isinstance(registered, dict):
-        raise SystemExit(f"error: {path}: mcpServers must be an object")
-    added = []
-    for key, server in servers.items():
-        if key not in registered:
-            registered[key] = cursor_server(server) if tool == "cursor" else server
-            added.append(key)
-    write_json(ctx, path, data, indent, [f"{k} server" for k in added])
-    return added
+def ensure_codex_startup_timeout(ctx: Ctx, path: Path, key: str, command: str, args: list[str], seconds: int) -> None:
+    """`mcps` cannot set Codex's startup timeout. For the Codex entry we wrote (same command and arguments) with no
+    timeout of its own, add `startup_timeout_sec`; an entry the user changed is left alone."""
+    if not ctx.exists(path):
+        return
+    text = ctx.read(path).decode("utf-8")
+    entry = _parse_toml(path, text).get("mcp_servers", {}).get(key)
+    if not isinstance(entry, dict) or entry.get("command") != command or entry.get("args") != args:
+        return
+    if any(name.startswith("startup_timeout") for name in entry):
+        return
+    match = re.search(rf"(?m)^\[mcp_servers\.{re.escape(key)}\][ \t]*(\r?\n)", text)
+    if not match:
+        ctx.warn(f"{path}: could not set startup_timeout_sec for {key}; set it to {seconds} in that table.")
+        return
+    updated = text[:match.end()] + f"startup_timeout_sec = {seconds}{match.group(1)}" + text[match.end():]
+    _parse_toml(path, updated)
+    ctx.write(path, updated.encode("utf-8"))
+    ctx.log(ctx.verb(path), path, f"+ {key} startup_timeout_sec = {seconds}")
 
 
 def _parse_toml(path: Path, text: str) -> dict:
@@ -90,19 +104,3 @@ def _parse_toml(path: Path, text: str) -> dict:
     if not isinstance(config.get("mcp_servers", {}), dict):
         raise SystemExit(f"error: {path}: mcp_servers must be a table")
     return config
-
-
-def _add_codex(ctx: Ctx, path: Path, servers: dict[str, dict]) -> list[str]:
-    """Append [mcp_servers.<key>] tables; existing entries and the rest of the file are kept."""
-    existed = ctx.exists(path)
-    text = ctx.read(path).decode("utf-8") if existed else ""
-    registered = _parse_toml(path, text).get("mcp_servers", {})
-    todo = {k: v for k, v in servers.items() if k not in registered}
-    if not todo:
-        ctx.log("unchanged", path)
-        return []
-    updated = text.rstrip("\n") + ("\n\n" if text.strip() else "") + "\n".join(codex_server_block(k, v) for k, v in todo.items())
-    _parse_toml(path, updated)
-    ctx.write(path, updated.encode("utf-8"))
-    ctx.log(ctx.verb(path), path, "+ " + ", ".join(f"{k} server" for k in todo))
-    return list(todo)

@@ -156,10 +156,16 @@ def test_given_invalid_mcp_json_then_the_coder_is_not_left_half_installed(repo):
     assert "coder-python" not in (repo / "AGENTS.md").read_text()
 
 
-def test_given_swift_on_linux_then_config_is_written_and_user_is_told(repo):
+def test_given_swift_on_linux_then_agents_are_written_but_no_mcp_is_registered_and_user_is_told(repo):
     code, out = run_coders(repo, ["swift"], tools=("claude", "cursor"))
     assert code == 0 and (repo / ".claude/agents/coder-swift.md").exists()
-    assert "macOS" in out
+    assert "macOS" in out and "not registered" in out
+    assert not (repo / ".mcp.json").exists()
+
+
+def test_given_swift_binary_then_mcp_is_registered_with_its_env(repo):
+    code, out = run_coders(repo, ["swift"], tools=("claude",), system=make_system("Darwin", binaries=("codenav-swift-mcp",))[0])
+    assert code == 0, out
     assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["codenav-swift"]["env"] == {"CODENAV_SWIFT_WRITE": "1"}
 
 
@@ -168,6 +174,15 @@ def test_given_swift_on_mac_with_brew_and_yes_flag_then_brew_still_asks(repo):
     code, out = run_coders(repo, ["swift"], tools=("claude", "cursor"), system=system, answers=("n",), yes=True)
     assert code == 0
     assert ["brew", "install", "illescasDaniel/tap/codenav-swift-mcp"] not in calls  # --yes alone never installs it
+    assert "not registered" in out and not (repo / ".cursor/mcp.json").exists()  # no binary, so no MCP entry
+
+
+def test_given_swift_binary_outside_path_then_cursor_gets_the_absolute_path(repo):
+    system, _ = make_system("Darwin", binaries=("brew",), brew_prefix="/opt/homebrew")
+    system.which = lambda name: "/opt/homebrew/bin/codenav-swift-mcp" if name == "codenav-swift-mcp" else (
+        "/usr/bin/brew" if name == "brew" else None)
+    code, out = run_coders(repo, ["swift"], tools=("cursor",), system=system)
+    assert code == 0, out
     cursor = json.loads((repo / ".cursor/mcp.json").read_text())["mcpServers"]["codenav-swift"]
     assert cursor["command"] == "/opt/homebrew/bin/codenav-swift-mcp"
 

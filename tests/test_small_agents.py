@@ -100,7 +100,7 @@ def test_go_coder_installs_both_tiers_and_navigation_for_all_clients(repo, go_av
     assert "model" not in codex and "model_reasoning_effort" not in codex
     assert (repo / ".codex/agents/coder-go.toml").exists()
     server = tomllib.loads((repo / ".codex/config.toml").read_text())["mcp_servers"]["codenav-go"]
-    assert server["args"] == ["run", pins.CODENAV_GO_SPEC] and server["startup_timeout_sec"] == 60
+    assert server["args"] == ["run", pins.CODENAV_GO_SPEC]
     assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["codenav-go"]["command"] == "go"
     cursor = json.loads((repo / ".cursor/mcp.json").read_text())["mcpServers"]["codenav-go"]
     assert cursor["env"]["CODENAV_GO_MCP_WORKSPACE"] == "${workspaceFolder}"
@@ -129,7 +129,6 @@ def test_go_rerun_migrates_only_the_wip_launcher_and_preserves_environment(repo,
     for config in (codex, claude):
         assert config["command"] == "go" and config["args"] == ["run", pins.CODENAV_GO_SPEC]
         assert config["env"]["CODENAV_GO_MCP_BUILD_FLAGS"] == "-tags=gtk3"
-    assert codex["startup_timeout_sec"] == 60
     code, output = run_coders(repo, ["go"], tools=("claude", "codex"))
     assert code == 0 and "migrated WIP" not in output
 

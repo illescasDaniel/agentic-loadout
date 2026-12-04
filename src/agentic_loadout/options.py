@@ -22,6 +22,7 @@ class Options:
     git_exclude: bool = False
     claude_compat: bool = False
     model: str | None = None
+    global_scope: bool = False  # --global: `npx skills` and MCP servers user-wide (-g); instructions, agents and memory stay in the project
     dry_run: bool = False
     no_input: bool = False
     yes: bool = False

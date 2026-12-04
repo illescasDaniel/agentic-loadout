@@ -5,7 +5,11 @@ language-aware coders), with much less setup machinery. agent-guild clones, pins
 itself (about 1,100 lines of installer). agentic-loadout **hands each piece to the tool that already installs it** and
 keeps only the parts no external tool covers: subagents, instruction-file sections, and personal-mode bookkeeping.
 
-**Hard rule: project scope only.** agentic-loadout writes only inside the target project, always. Nothing user-wide or
+> **Superseded in part (0.9.1):** `--global` is now an explicit opt-in. It adds `-g` to the `npx skills` skill installs and
+> to the `mcps` MCP installs, and nothing else; see the README. Without it the rule below holds. The `mcps` installer
+> (`@danielxir96/mcps`, pinned in `pins.py`) replaces the built-in MCP config writer.
+
+**Hard rule: project scope only (default).** agentic-loadout writes only inside the target project, unless `--global` is passed. Nothing user-wide or
 machine-wide: no `~/.claude.json`, `~/.claude/`, `~/.codex/`, `~/.cursor/`, no `claude mcp add -s local|user`, no
 `npx skills add -g`, no global install-mcp target. Every external command is run with its project-level option, and a
 command that has no project-level option for a client is not used for that client (the built-in writer is used

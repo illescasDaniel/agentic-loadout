@@ -35,6 +35,12 @@ class Ctx:
         self.removed.update(files)
         return files
 
+    def flush(self, path: Path) -> None:
+        """Write one pending file now, for an external tool that reads it before `apply`."""
+        if path in self.pending and not self.dry_run:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.pending.pop(path))
+
     def write(self, path: Path, data: bytes):
         if path.exists() and not path.is_file():
             raise SystemExit(f"error: {path} must be a file")

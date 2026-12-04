@@ -148,21 +148,3 @@ def convert_agent(tool: str, source: bytes) -> bytes:
         lines.append(f'developer_instructions = """\n{escaped}\n"""')
         return ("\n".join(lines) + "\n").encode("utf-8")
     raise ValueError(tool)
-
-
-def cursor_server(server: dict) -> dict:
-    return {k: v for k, v in server.items() if k != "type"}
-
-
-def _toml_value(value) -> str:
-    if isinstance(value, dict):
-        return "{ " + ", ".join(f"{json.dumps(k)} = {_toml_value(v)}" for k, v in value.items()) + " }"
-    if isinstance(value, list):
-        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
-    return json.dumps(value, ensure_ascii=False)
-
-
-def codex_server_block(key: str, server: dict) -> str:
-    lines = [f"[mcp_servers.{key}]"]
-    lines += [f"{k} = {_toml_value(v)}" for k, v in server.items() if k != "type"]
-    return "\n".join(lines) + "\n"
