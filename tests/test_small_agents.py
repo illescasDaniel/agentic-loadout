@@ -26,14 +26,14 @@ def test_install_tiers_for_all_clients_and_preserve_customizations(repo):
     assert code == 0, output
     claude = (repo / ".claude/agents/coder-python-small.md").read_text()
     front = yaml.safe_load(claude.split("---", 2)[1])
-    assert front["model"] == "haiku" and front["effort"] == "high"
+    assert front["model"] == "inherit" and "effort" not in front
     assert "mcp__codenav__rename_symbol" in front["tools"]
     codex = tomllib.loads((repo / ".codex/agents/coder-python-small.toml").read_text())
-    assert codex["model"] == "gpt-6-luna" and codex["model_reasoning_effort"] == "high"
+    assert "model" not in codex and "model_reasoning_effort" not in codex
     reviewer = tomllib.loads((repo / ".codex/agents/code-reviewer.toml").read_text())
-    assert reviewer["model"] == "gpt-6.1-terra" and reviewer["developer_instructions"].startswith("You are read-only")
+    assert "model" not in reviewer and reviewer["developer_instructions"].startswith("You are read-only")
     cursor = yaml.safe_load((repo / ".cursor/agents/code-reviewer.md").read_text().split("---", 2)[1])
-    assert cursor["readonly"] and cursor["model"] == "gpt-6.1-terra"
+    assert cursor["readonly"] and cursor["model"] == "inherit"
     assert "coder-python-small" in (repo / "AGENTS.md").read_text()
     assert len(json.loads((repo / ".mcp.json").read_text())["mcpServers"]) == 1
     custom = repo / ".claude/agents/coder-python.md"
@@ -46,15 +46,15 @@ def test_install_tiers_for_all_clients_and_preserve_customizations(repo):
     assert code == 0 and custom.read_text() != "custom\n"
 
 
-def test_all_small_coders_set_high_effort(repo):
+def test_small_coders_inherit_model_and_effort(repo):
     code, output = full(repo, tools=("claude", "codex"), with_coders=["python", "typescript", "swift"],
                         without=frozenset({"memory", "docs", "sdd", "worktree"}))
     assert code == 0, output
     for name in ("coder-small", "coder-python-small", "coder-typescript-small", "coder-swift-small"):
         claude = yaml.safe_load((repo / f".claude/agents/{name}.md").read_text().split("---", 2)[1])
         codex = tomllib.loads((repo / f".codex/agents/{name}.toml").read_text())
-        assert (claude["model"], claude["effort"]) == ("haiku", "high")
-        assert (codex["model"], codex["model_reasoning_effort"]) == ("gpt-6-luna", "high")
+        assert (claude["model"], claude.get("effort")) == ("inherit", None)
+        assert (codex.get("model"), codex.get("model_reasoning_effort")) == (None, None)
 
 
 def test_standalone_coder_and_without_agents(repo):
@@ -94,10 +94,10 @@ def test_go_coder_installs_both_tiers_and_navigation_for_all_clients(repo, go_av
     code, output = run_coders(repo, ["go"], tools=("claude", "cursor", "codex"))
     assert code == 0, output
     claude = yaml.safe_load((repo / ".claude/agents/coder-go-small.md").read_text().split("---", 2)[1])
-    assert claude["model"] == "haiku" and "mcp__codenav-go__rename_symbol" in claude["tools"]
+    assert claude["model"] == "inherit" and "mcp__codenav-go__rename_symbol" in claude["tools"]
     assert (repo / ".claude/agents/coder-go.md").exists()
     codex = tomllib.loads((repo / ".codex/agents/coder-go-small.toml").read_text())
-    assert codex["model"] == "gpt-6-luna" and codex["model_reasoning_effort"] == "high"
+    assert "model" not in codex and "model_reasoning_effort" not in codex
     assert (repo / ".codex/agents/coder-go.toml").exists()
     server = tomllib.loads((repo / ".codex/config.toml").read_text())["mcp_servers"]["codenav-go"]
     assert server["args"] == ["run", pins.CODENAV_GO_SPEC] and server["startup_timeout_sec"] == 60
@@ -168,3 +168,38 @@ def test_go_migration_preserves_custom_codex_startup_timeout(repo, timeout, go_a
     server = tomllib.loads((repo / ".codex/config.toml").read_text())["mcp_servers"]["codenav-go"]
     assert server["command"] == "go" and server[timeout.split(" = ")[0]] == int(timeout.split(" = ")[1])
     assert not ("startup_timeout_ms" in server and "startup_timeout_sec" in server)
+
+
+def test_only_architect_pins_a_model_and_other_subagents_inherit(repo):
+    code, output = full(repo, tools=("claude", "cursor", "codex"), with_coders=["python"],
+                        without=frozenset({"memory", "docs", "sdd", "worktree"}))
+    assert code == 0, output
+    pinned = {}
+    for tool, folder, suffix in (("claude", ".claude/agents", ".md"), ("cursor", ".cursor/agents", ".md"),
+                                 ("codex", ".codex/agents", ".toml")):
+        for path in (repo / folder).glob(f"*{suffix}"):
+            if suffix == ".toml":
+                data = tomllib.loads(path.read_text())
+            else:
+                data = yaml.safe_load(path.read_text().split("---", 2)[1])
+            if data.get("model") not in (None, "inherit"):
+                pinned.setdefault(path.stem, {})[tool] = data["model"]
+    assert pinned == {"architect": {"claude": "opus", "cursor": "gpt-6.1-sol", "codex": "gpt-6.1-sol"}}
+
+
+def test_code_grader_gets_opus_equivalent_on_each_client():
+    from agentic_loadout.vendors import convert_agent
+
+    source = b"---\nname: code-grader\ndescription: Grader.\nmodel: opus\neffort: high\n---\nBody\n"
+    assert yaml.safe_load(convert_agent("cursor", source).decode().split("---", 2)[1])["model"] == "gpt-6.1-sol"
+    assert tomllib.loads(convert_agent("codex", source).decode())["model"] == "gpt-6.1-sol"
+
+
+def test_architect_and_utility_use_medium_effort(repo):
+    code, output = full(repo, tools=("claude", "codex"), without=frozenset({"memory", "docs", "sdd", "worktree"}))
+    assert code == 0, output
+    for name in ("architect", "utility"):
+        claude = yaml.safe_load((repo / f".claude/agents/{name}.md").read_text().split("---", 2)[1])
+        assert claude["effort"] == "medium"
+        codex = tomllib.loads((repo / f".codex/agents/{name}.toml").read_text())
+        assert codex["model_reasoning_effort"] == "medium"

@@ -2,7 +2,7 @@
 name: architect
 description: Senior architect for hard thinking. Use BEFORE implementing changes that span several modules or layers, introduce data models, schemas, migrations or public interfaces, touch concurrency, auth or state management, or involve a non-obvious trade-off. In Spec-Driven Development, use it to draft a system design's flows, data model and contracts (Phase 0), propose a feature's design decisions and scenarios (Phase 1) and its domain types, interfaces and implementation plan (Phase 2). Also use for root-cause analysis of a bug that survived two fix attempts. Read-only; returns a plan, never edits.
 model: opus
-effort: high
+effort: medium
 disallowedTools: Edit, Write, NotebookEdit
 color: purple
 ---

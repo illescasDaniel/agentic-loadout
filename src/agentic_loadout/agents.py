@@ -81,8 +81,7 @@ def install_tier_agents(ctx: Ctx, tools: list[str], memory: bool, generic: bool,
     """Install shared tier guidance and the agents required by installed coders."""
     if generic:
         fields, body = _split((ASSETS / "agents" / "coder.md").read_text(encoding="utf-8"))
-        fields.update(name="coder-small", description="Small-model implementation engineer for bounded, well-specified work.",
-                      model="haiku", effort="high")
+        fields.update(name="coder-small", description="Bounded-work implementation engineer for well-specified work.")
         supplement = (ASSETS / "agents" / "tiers" / "coder-small.supplement.md").read_text(encoding="utf-8")
         source = "---\n" + yaml.safe_dump(fields, sort_keys=False, allow_unicode=True) + "---\n" + body + "\n" + supplement
         write_agent(ctx, tools, "coder-small", (source if memory else without_memory(source)).encode())

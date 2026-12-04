@@ -27,11 +27,11 @@ a gate, remind the user what needs their approval before starting anything else.
 
 | Agent | Model | Role |
 |---|---|---|
-| `architect` | Opus | Hard thinking: design decisions, interfaces, plans, root causes. Read-only. |
-| `coder` | Sonnet | Executes one scoped implementation chunk in its own context. |
-| `coder-go`, `coder-python`, `coder-swift`, `coder-typescript` | Sonnet | Optional. Same as `coder`, for that language, with its code-navigation MCP; use them instead of `coder` when the project has them. |
-| `code-grader` | Opus | Independent read-only grade of finished work against its approved HTML page. |
-| `utility` | Haiku | Mechanical: quality-gate runs, git, moves/renames, bulk edits. |
+| `architect` | Opus (Sol on Codex and Cursor) | Hard thinking: design decisions, interfaces, plans, root causes. Read-only. |
+| `coder` | Inherits session (model and effort) | Executes one scoped implementation chunk in its own context. |
+| `coder-go`, `coder-python`, `coder-swift`, `coder-typescript` | Inherits session | Optional. Same as `coder`, for that language, with its code-navigation MCP; use them instead of `coder` when the project has them. |
+| `code-grader` | Opus (Sol on Codex and Cursor) | Independent read-only grade of finished work against its approved HTML page. |
+| `utility` | Inherits session | Mechanical: quality-gate runs, git, moves/renames, bulk edits. |
 
 Subagents start with **no conversation history**, don't read memory unless the brief points them at it, and never write memory.
 They report memory candidates and friction back to you; you decide what to record.

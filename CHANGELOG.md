@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2026-12-04
+
+### Changed
+- The `architect` and `utility` agents use `medium` reasoning effort (previously `high` and `low`).
+- Subagents inherit the session's model instead of pinned Sonnet or Haiku, including the small coders (which also inherit the session's reasoning effort), the reviewer and `utility`. The `architect` and `code-grader` stay on Opus for Claude Code and use `gpt-6.1-sol` for Codex and Cursor.
+- Existing generated agent files are not overwritten on re-run; use `--force` to pick up inherited models.
+
 ## [0.8.1] - 2026-11-17
 
 ### Fixed

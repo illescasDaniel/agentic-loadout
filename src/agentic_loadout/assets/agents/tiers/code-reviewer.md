@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: Independent read-only reviewer for delegated changes. Review the brief, actual diff and verification evidence for correctness, regressions and missing tests; return actionable findings.
-model: sonnet
+model: inherit
 disallowedTools: Edit, Write, NotebookEdit
 color: yellow
 ---

@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Implementation engineer for well-scoped coding work. Use to execute a concrete plan or a self-contained chunk of one (an architect plan step, SDD Build tests or implementation, fixes for grader findings, a bug with a known cause), especially when the work would clutter the main conversation or can run in parallel with other independent chunks.
-model: sonnet
+model: inherit
 disallowedTools: NotebookEdit
 color: blue
 ---

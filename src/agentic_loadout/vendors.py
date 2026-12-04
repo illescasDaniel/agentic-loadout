@@ -3,7 +3,7 @@
 Agents are authored in Claude Code's format (`agents/*.md`); the other tools get a converted copy:
 
 - Cursor: Markdown + YAML frontmatter, but with `readonly` instead of `disallowedTools`, no `color`/`effort`, and
-  `model: inherit` (Cursor's model ids are not Claude's aliases). https://cursor.com/docs/context/subagents
+  `model: inherit` for subagents, and the Sol model id for the architect (Cursor's model ids are not Claude's aliases). https://cursor.com/docs/context/subagents
 - Codex: one TOML file per agent with `name`, `description` and `developer_instructions`; it has no read-only switch
   for an agent, so that is stated in the instructions. https://learn.chatgpt.com/docs/agent-configuration/subagents
 """
@@ -21,12 +21,12 @@ import yaml
 
 TOOLS = ("claude", "cursor", "codex")
 
-# Existing roles retain their current output; only new roles receive explicit models.
+# Subagents inherit the session's model and effort, except the architect and code-grader, which get the Opus equivalent.
 CLIENT_MODELS = {
-    ("codex", "small"): ("gpt-6-luna", "high"),
-    ("codex", "reviewer"): ("gpt-6.1-terra", None),
-    ("cursor", "small"): ("gpt-6-luna", None),
-    ("cursor", "reviewer"): ("gpt-6.1-terra", None),
+    ("codex", "architect"): ("gpt-6.1-sol", None),
+    ("cursor", "architect"): ("gpt-6.1-sol", None),
+    ("codex", "code-grader"): ("gpt-6.1-sol", None),
+    ("cursor", "code-grader"): ("gpt-6.1-sol", None),
 }
 
 
@@ -125,8 +125,7 @@ def convert_agent(tool: str, source: bytes) -> bytes:
     fields, body = _split(source.decode("utf-8"))
     body = re.sub(r"`(?:CLAUDE|AGENTS)\.md` / `(?:AGENTS|CLAUDE)\.md`", "`AGENTS.md`", body)
     read_only = _is_read_only(fields)
-    role = "small" if fields["name"].endswith("-small") else "reviewer" if fields["name"] == "code-reviewer" else None
-    model, model_effort = CLIENT_MODELS.get((tool, role), (None, None))
+    model, model_effort = CLIENT_MODELS.get((tool, fields["name"]), (None, None))
     if tool == "cursor":
         head = [f"name: {fields['name']}", f"description: {json.dumps(fields['description'], ensure_ascii=False)}",
                 f"model: {model or 'inherit'}"]

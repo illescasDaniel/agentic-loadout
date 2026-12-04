@@ -29,7 +29,7 @@ Needs Node.js 20+ for the `sdd-html-feature` and `worktree` skills and the TypeS
 with gopls for the Go coder. memory-1 and docs-1 need nothing but Python 3 (their scripts use the standard library).
 
 `--python 3.12` makes `uvx` use a tested Python instead of whichever is newest on your machine. To pin the loadout
-version, run `uvx --python 3.12 agentic-loadout@0.8.1 .`; individual dependencies may have their own version policy.
+version, run `uvx --python 3.12 agentic-loadout@0.9.0 .`; individual dependencies may have their own version policy.
 
 > [!NOTE]
 > Claude Code has its own built-in auto memory. To keep one shared memory in the repository (memory-1's `memory/`), turn
@@ -174,9 +174,9 @@ client hooks being active; it is not a guarantee that every action or subagent i
 
 Each standard coder comes with a `-small` counterpart for bounded work and an independent `code-reviewer`. For example, use `coder-python-small` for a clearly specified Python change and `coder-python` for more complex work. Both use the same navigation MCP. When usage limits or parallel work are a concern, the orchestrator can suggest small coders and follow your preference. The reviewer checks the diff and complements the SDD final grade.
 
-Claude uses Haiku for small coders and Sonnet for the reviewer. Codex uses Luna and Terra for these new roles; existing roles keep their current settings. Cursor uses configured models but may fall back when a model is unavailable: check which model actually ran. Model availability varies by account. Edit a generated agent file to change its model; re-runs preserve that edit unless `--force` is used. Read-only reviewer instructions are a convention, not a sandbox boundary.
+Subagents inherit the session's model, so small coders and the reviewer run on the session's model and effort (small coders differ by their bounded brief). The architect and code-grader are pinned to Opus on Claude Code and to `gpt-6.1-sol` on Codex and Cursor. Cursor may fall back when a model is unavailable: check which model actually ran. Model availability varies by account. Edit a generated agent file to change its model; re-runs preserve that edit unless `--force` is used. Read-only reviewer instructions are a convention, not a sandbox boundary.
 
-Claude and Codex small-coder files explicitly set high reasoning effort: `effort: high` in Claude's agent frontmatter and `model_reasoning_effort = "high"` in Codex's agent TOML. Claude invocation settings or the `CLAUDE_CODE_EFFORT_LEVEL` environment variable can override its agent setting. Cursor's generated agent files do not specify reasoning effort. Existing customized agent files are preserved on re-runs; use `--force` to replace them with the generated defaults after reviewing your edits.
+Small-coder files set no reasoning effort, so they inherit the session's effort, as every subagent does. The architect and utility agents use `medium` effort. The `CLAUDE_CODE_EFFORT_LEVEL` environment variable, if set, still takes precedence in Claude Code. Cursor's generated agent files do not specify reasoning effort. Existing customized agent files are preserved on re-runs; use `--force` to replace them with the generated defaults after reviewing your edits.
 
 Re-running an existing installation adds the small agents, reviewer and `.agents/delegation-tiers.md`. Re-running with components omitted does not remove previously installed files; use `trash` on unwanted generated agents and guidance manually after reviewing their paths.
 

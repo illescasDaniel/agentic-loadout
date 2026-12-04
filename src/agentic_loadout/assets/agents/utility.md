@@ -1,8 +1,8 @@
 ---
 name: utility
 description: Fast helper for mechanical work that needs no design judgement. Use for running the quality gate, test suites, linters, formatters or spec checks and summarizing the results; git inspection (status, diff summaries, log); creating commits or branches when the user has asked for them; moving or renaming files; bulk mechanical text edits.
-model: haiku
-effort: low
+model: inherit
+effort: medium
 tools: Read, Edit, Write, Glob, Grep, Bash
 color: green
 ---

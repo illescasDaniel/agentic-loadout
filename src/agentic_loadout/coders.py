@@ -170,9 +170,7 @@ def agent_bytes(coder: Coder, memory: bool, small: bool = False) -> bytes:
     fields = {k: v for k, v in fields.items() if k not in ("name", "description", "disallowedTools")}
     fields["tools"] = tools
     name = coder.agent + ("-small" if small else "")
-    description = coder.description if not small else f"Small-model {coder.label} coder for bounded work; uses the {coder.server_key} navigation MCP and requires independent review."
-    if small:
-        fields.update(model="haiku", effort="high")
+    description = coder.description if not small else f"Bounded-work {coder.label} coder; uses the {coder.server_key} navigation MCP and requires independent review."
     head = f"name: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n"
     head += yaml.safe_dump(fields, sort_keys=False, allow_unicode=True, width=120)
     section = (ASSETS / "templates" / "coders" / coder.fragment).read_text(encoding="utf-8").strip()
