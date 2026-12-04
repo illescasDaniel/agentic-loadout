@@ -132,8 +132,10 @@ class FakeExecutor:
 def fake_npx(monkeypatch, tmp_path: Path):
     """No test runs the real npx or mcps: unless a test passes its own executor, this one stands in. $HOME is an empty
     temporary folder for every test, so user-wide config is never read from or written to the real home."""
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    fake_home = str(tmp_path / "home")
     (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", fake_home)
+    monkeypatch.setenv("USERPROFILE", fake_home)  # Path.home() reads this on Windows
     fake = FakeExecutor()
     monkeypatch.setattr(runners, "default_executor", fake)
     return fake

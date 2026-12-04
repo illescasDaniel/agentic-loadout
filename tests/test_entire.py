@@ -13,13 +13,17 @@ from agentic_loadout.files import Ctx
 from agentic_loadout.ui import Prompter
 from tests.conftest import make_system
 
-REAL_HOME = os.environ["HOME"]  # read before the suite isolates $HOME
+REAL_HOME_VARS = {name: os.environ.get(name) for name in ("HOME", "USERPROFILE")}  # read before the suite isolates them
 
 
 @pytest.fixture(autouse=True)
 def real_home_for_entire(monkeypatch):
     """These tests drive the real Entire CLI, which reads the user's git identity and login from the real home."""
-    monkeypatch.setenv("HOME", REAL_HOME)
+    for name, value in REAL_HOME_VARS.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
 
 
 pytestmark = pytest.mark.skipif(shutil.which("entire") is None, reason="Entire CLI is not installed")
